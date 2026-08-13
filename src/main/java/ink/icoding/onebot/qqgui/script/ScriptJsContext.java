@@ -22,6 +22,7 @@ public interface ScriptJsContext {
     }
 
     interface Factory {
-        ScriptJsContext create(BotScriptBridge botBridge, ScriptConsoleBridge consoleBridge);
+        ScriptJsContext create(BotScriptBridge botBridge, ScriptConsoleBridge consoleBridge,
+                               ScriptHttpBridge httpBridge, ScriptLlmBridge llmBridge);
     }
 }

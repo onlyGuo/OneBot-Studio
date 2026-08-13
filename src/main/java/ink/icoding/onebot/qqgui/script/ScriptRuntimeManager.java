@@ -3,6 +3,7 @@ package ink.icoding.onebot.qqgui.script;
 import ink.icoding.onebot.qqgui.bot.BotEventEnvelope;
 import ink.icoding.onebot.qqgui.bot.BotRuntimeManager;
 import ink.icoding.onebot.qqgui.realtime.LiveEventBus;
+import ink.icoding.onebot.qqgui.persistence.mapper.BotConfigMapper;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
@@ -23,6 +24,7 @@ public final class ScriptRuntimeManager implements AutoCloseable {
 
     private final BotRuntimeManager botRuntimeManager;
     private final LiveEventBus liveEventBus;
+    private final BotConfigMapper botConfigMapper;
     private final ScriptLogBuffer logs;
     private final ScriptResources resources;
     private final Duration actionTimeout;
@@ -36,20 +38,22 @@ public final class ScriptRuntimeManager implements AutoCloseable {
     public ScriptRuntimeManager(
             BotRuntimeManager botRuntimeManager,
             LiveEventBus liveEventBus,
+            BotConfigMapper botConfigMapper,
             ScriptLogBuffer logs,
             ScriptResources resources,
             @Value("${onebot.script.action-timeout:15s}") Duration actionTimeout,
             @Value("${onebot.script.load-timeout:10s}") Duration loadTimeout,
-            @Value("${onebot.script.event-timeout:30s}") Duration eventTimeout,
+            @Value("${onebot.script.event-timeout:5m}") Duration eventTimeout,
             @Value("${onebot.script.event-queue-capacity:2048}") int eventQueueCapacity
     ) {
         this.botRuntimeManager = botRuntimeManager;
         this.liveEventBus = liveEventBus;
+        this.botConfigMapper = botConfigMapper;
         this.logs = logs;
         this.resources = resources;
         this.actionTimeout = positive(actionTimeout, Duration.ofSeconds(15));
         this.loadTimeout = positive(loadTimeout, Duration.ofSeconds(10));
-        this.eventTimeout = positive(eventTimeout, Duration.ofSeconds(30));
+        this.eventTimeout = positive(eventTimeout, Duration.ofMinutes(5));
         this.eventQueueCapacity = Math.max(64, eventQueueCapacity);
         ThreadFactory factory = runnable -> {
             Thread thread = new Thread(runnable, "onebot-script-watchdog");
@@ -97,6 +101,7 @@ public final class ScriptRuntimeManager implements AutoCloseable {
                 botId,
                 botRuntimeManager,
                 liveEventBus,
+                botConfigMapper,
                 logs,
                 resources,
                 watchdog,

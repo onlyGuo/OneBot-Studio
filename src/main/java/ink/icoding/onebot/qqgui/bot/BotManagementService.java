@@ -18,12 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 @Service
 public class BotManagementService {
+    private static final Set<String> LLM_TYPES = Set.of("OpenAI", "OpenAIResponse", "Anthropic");
     private final BotConfigMapper botMapper;
     private final BotConversationMapper conversationMapper;
     private final BotMessageMapper messageMapper;
@@ -59,6 +61,7 @@ public class BotManagementService {
         bot.setWsUrl(values.wsUrl());
         bot.setAccessToken(values.token());
         bot.setAutoConnect(values.autoConnect());
+        applyLlm(bot, values.llm());
         bot.setCreatedAt(now);
         bot.setUpdatedAt(now);
         botMapper.insert(bot);
@@ -76,6 +79,7 @@ public class BotManagementService {
         bot.setWsUrl(values.wsUrl());
         bot.setAccessToken(values.token());
         bot.setAutoConnect(values.autoConnect());
+        applyLlm(bot, values.llm());
         bot.setUpdatedAt(System.currentTimeMillis());
         botMapper.updateById(bot);
         if (connectionChanged || runtimeManager.status(id).online() != values.autoConnect()) {
@@ -145,7 +149,55 @@ public class BotManagementService {
         if (token != null && token.length() > 8192) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOKEN", "Token 过长");
         }
-        return new Values(name.trim(), wsUrl.trim(), emptyToNull(token), autoConnect);
+        LlmValues llm = validatedLlm(request.llm(), existing);
+        return new Values(name.trim(), wsUrl.trim(), emptyToNull(token), autoConnect, llm);
+    }
+
+    private LlmValues validatedLlm(LlmConfigRequest request, BotConfig existing) {
+        if (request == null) {
+            return existing == null ? new LlmValues(null, null, null, null, null)
+                    : new LlmValues(existing.getLlmType(), existing.getLlmBaseUrl(), existing.getLlmModel(),
+                    existing.getLlmApiKey(), existing.getLlmThinkingEnabled());
+        }
+        String type = emptyToNull(request.type());
+        String baseUrl = emptyToNull(request.baseUrl());
+        String model = emptyToNull(request.model());
+        String apiKey = request.apiKey() == null && existing != null
+                ? existing.getLlmApiKey() : emptyToNull(request.apiKey());
+        boolean anyConfigured = type != null || baseUrl != null || model != null || apiKey != null;
+        if (!anyConfigured) return new LlmValues(null, null, null, null, request.thinkingEnabled());
+        if (type == null || !LLM_TYPES.contains(type)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LLM_TYPE", "LLM 类型必须是 OpenAI、OpenAIResponse 或 Anthropic");
+        }
+        validateHttpUrl(baseUrl, "LLM Base URL");
+        if (model == null || model.length() > 255) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LLM_MODEL", "LLM 模型名称不能为空且不能超过 255 个字符");
+        }
+        if (apiKey != null && apiKey.length() > 8192) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LLM_API_KEY", "LLM API Key 过长");
+        }
+        return new LlmValues(type, baseUrl.trim(), model.trim(), apiKey, request.thinkingEnabled());
+    }
+
+    private void validateHttpUrl(String value, String label) {
+        if (value == null || value.length() > 2048) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LLM_BASE_URL", label + " 不能为空且不能超过 2048 个字符");
+        }
+        try {
+            URI uri = URI.create(value.trim());
+            if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                    || uri.getHost() == null || uri.getUserInfo() != null) throw new IllegalArgumentException();
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LLM_BASE_URL", label + " 必须是有效的 http:// 或 https:// 地址");
+        }
+    }
+
+    private void applyLlm(BotConfig bot, LlmValues llm) {
+        bot.setLlmType(llm.type());
+        bot.setLlmBaseUrl(llm.baseUrl());
+        bot.setLlmModel(llm.model());
+        bot.setLlmApiKey(llm.apiKey());
+        bot.setLlmThinkingEnabled(llm.thinkingEnabled());
     }
 
     private void validateWsUrl(String wsUrl) {
@@ -166,7 +218,10 @@ public class BotManagementService {
     private BotView view(BotConfig bot) {
         BotRuntimeManager.RuntimeStatus runtime = runtimeManager.status(bot.getId());
         return new BotView(bot.getId(), bot.getName(), bot.getWsUrl(), bot.getAccessToken(),
-                Boolean.TRUE.equals(bot.getAutoConnect()), bot.getSelfId(), bot.getNickname(), bot.getAvatarUrl(),
+                Boolean.TRUE.equals(bot.getAutoConnect()),
+                new LlmConfigView(bot.getLlmType(), bot.getLlmBaseUrl(), bot.getLlmModel(),
+                        bot.getLlmApiKey(), bot.getLlmThinkingEnabled()),
+                bot.getSelfId(), bot.getNickname(), bot.getAvatarUrl(),
                 runtime.state(), runtime.online(), runtime.lastError(), bot.getLastMessageAt(), bot.getLastConnectedAt(),
                 bot.getCreatedAt(), bot.getUpdatedAt());
     }
@@ -183,14 +238,28 @@ public class BotManagementService {
         return value == null ? "" : value;
     }
 
-    private record Values(String name, String wsUrl, String token, boolean autoConnect) {
+    private record Values(String name, String wsUrl, String token, boolean autoConnect, LlmValues llm) {
+    }
+
+    private record LlmValues(String type, String baseUrl, String model, String apiKey, Boolean thinkingEnabled) {
     }
 
     public record BotUpsertRequest(String name, String wsUrl, String wsAddress, String token,
-                                   String accessToken, Boolean autoConnect) {
+                                   String accessToken, Boolean autoConnect, LlmConfigRequest llm) {
     }
 
-    public record BotView(long id, String name, String wsUrl, String token, boolean autoConnect,
+    public record LlmConfigRequest(String type, String baseUrl, String model, String apiKey,
+                                   Boolean thinkingEnabled) {
+    }
+
+    public record LlmConfigView(String type, String baseUrl, String model, String apiKey,
+                                Boolean thinkingEnabled) {
+        public boolean configured() {
+            return type != null && baseUrl != null && model != null;
+        }
+    }
+
+    public record BotView(long id, String name, String wsUrl, String token, boolean autoConnect, LlmConfigView llm,
                           Long selfId, String nickname, String avatarUrl, String status, boolean online,
                           String lastError, Long lastMessageAt, Long lastConnectedAt, Long createdAt, Long updatedAt) {
     }

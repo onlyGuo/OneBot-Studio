@@ -73,7 +73,7 @@ Vite 开发服务器会把 `/api` 代理到本地 Spring Boot。生产构建由 
 - SmartMybatis 3.0.1 + H2 文件数据库，启动时执行增量表结构同步。
 - onebot4j-sdk 1.0.1 管理 OneBot 11 正向 WebSocket、自动重连和动作调用。
 - 每个 Bot 使用独立的单线程 GraalJS Context；热更新失败时继续运行上一份有效脚本。
-- 脚本不具备文件、网络、原生类、环境变量或创建线程权限，只能通过注入的 OneBot API 操作当前 Bot。
+- 脚本不具备文件、原生类、环境变量或创建线程权限；网络与模型访问仅能通过受控的 `http`、`llm` 桥接 API，OneBot 操作通过当前 Bot 的专属 API 完成。
 - Bot 状态、消息和脚本日志通过带会话 Cookie 的 SSE 实时推送。
 
 完整的脚本 API、事件模型、示例和安全说明可在登录后的“脚本帮助”中查看；Monaco 编辑器会自动加载同一份 `d.ts` 类型定义。

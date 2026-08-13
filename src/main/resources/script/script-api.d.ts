@@ -12,6 +12,38 @@ type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
 interface JsonObject { [key: string]: JsonValue | undefined }
 type Unsubscribe = () => void;
 
+interface HttpRequestOptions {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string | JsonValue;
+  timeoutMs?: number;
+  mode?: 'sse' | 'lines' | 'json-lines' | 'ndjson' | 'raw';
+}
+interface HttpResponse<T = JsonValue | string> {
+  status: number; ok: boolean; headers: Record<string, string[]>; url: string;
+  body: T; text: string;
+}
+interface HttpStreamEvent { data: JsonValue | string; text: string; id?: string; event?: string; retry?: number }
+interface HttpStreamResult { status: number; ok: boolean; headers: Record<string, string[]>; url: string; eventCount: number }
+interface HttpApi {
+  request<T = JsonValue | string>(options: HttpRequestOptions): HttpResponse<T>;
+  get<T = JsonValue | string>(url: string, options?: Omit<HttpRequestOptions, 'url' | 'method'>): HttpResponse<T>;
+  post<T = JsonValue | string>(url: string, body?: JsonValue | string, options?: Omit<HttpRequestOptions, 'url' | 'method' | 'body'>): HttpResponse<T>;
+  stream(options: HttpRequestOptions, callback: (event: HttpStreamEvent) => void): HttpStreamResult;
+  sse(url: string, callback: (event: HttpStreamEvent) => void, options?: Omit<HttpRequestOptions, 'url' | 'mode'>): HttpStreamResult;
+}
+interface LlmConfig { configured: boolean; type: 'OpenAI' | 'OpenAIResponse' | 'Anthropic'; baseUrl: string; model: string; thinkingEnabled: boolean | 'default' }
+interface LlmApi {
+  config(): LlmConfig;
+  ask(prompt: string): string;
+  createSession(options?: { name?: string; description?: string }): string;
+  chat(sessionId: string, prompt: string): string;
+  closeSession(sessionId: string): boolean;
+}
+declare const http: HttpApi;
+declare const llm: LlmApi;
+
 interface TextSegment { type: 'text'; data: { text: string } }
 interface FaceSegment { type: 'face'; data: { id: string } }
 interface ImageSegment {

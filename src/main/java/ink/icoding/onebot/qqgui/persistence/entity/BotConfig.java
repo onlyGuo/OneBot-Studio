@@ -27,6 +27,20 @@ public class BotConfig extends PO {
     private String accessToken;
 
     private Boolean autoConnect;
+
+    @TableField(length = 32)
+    private String llmType;
+
+    @TableField(length = 2048)
+    private String llmBaseUrl;
+
+    @TableField(length = 255)
+    private String llmModel;
+
+    @TableField(length = 8192)
+    private String llmApiKey;
+
+    private Boolean llmThinkingEnabled;
     private Long selfId;
 
     @TableField(length = 160)

@@ -3,7 +3,9 @@
 
   const hostBot = globalThis.__botBridge;
   const hostConsole = globalThis.__consoleBridge;
-  if (!hostBot || !hostConsole) {
+  const hostHttp = globalThis.__httpBridge;
+  const hostLlm = globalThis.__llmBridge;
+  if (!hostBot || !hostConsole || !hostHttp || !hostLlm) {
     throw new Error('OneBot script bridge is unavailable');
   }
 
@@ -184,6 +186,28 @@
     value: bot,
   });
 
+  const http = Object.freeze({
+    request: (options) => hostHttp.request(options ?? {}),
+    get: (url, options = {}) => hostHttp.request({ ...options, url, method: 'GET' }),
+    post: (url, body, options = {}) => hostHttp.request({ ...options, url, body, method: 'POST' }),
+    stream: (options, callback) => hostHttp.stream(options ?? {}, callback),
+    sse: (url, callback, options = {}) => hostHttp.stream({ ...options, url, mode: 'sse' }, callback),
+  });
+  Object.defineProperty(globalThis, 'http', {
+    configurable: false, enumerable: true, writable: false, value: http,
+  });
+
+  const llm = Object.freeze({
+    config: () => hostLlm.config(),
+    ask: (prompt) => hostLlm.ask(String(prompt)),
+    createSession: (options = {}) => hostLlm.createSession(options ?? {}),
+    chat: (sessionId, prompt) => hostLlm.chat(String(sessionId), String(prompt)),
+    closeSession: (sessionId) => hostLlm.closeSession(String(sessionId)),
+  });
+  Object.defineProperty(globalThis, 'llm', {
+    configurable: false, enumerable: true, writable: false, value: llm,
+  });
+
   const globalAliases = {
     sendMessage: bot.sendMessage,
     sendPrivateMessage: bot.sendPrivateMessage,
@@ -344,4 +368,6 @@
   // convenient globals for user code to inspect.
   try { delete globalThis.__botBridge; } catch (_ignored) {}
   try { delete globalThis.__consoleBridge; } catch (_ignored) {}
+  try { delete globalThis.__httpBridge; } catch (_ignored) {}
+  try { delete globalThis.__llmBridge; } catch (_ignored) {}
 })();

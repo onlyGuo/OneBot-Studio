@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   LoaderCircle,
+  BrainCircuit,
   PlugZap,
   Save,
   Server,
@@ -21,7 +22,10 @@ import { notify } from '../lib/state'
 
 const props = defineProps({ bot: { type: Object, required: true } })
 const emit = defineEmits(['updated', 'deleted'])
-const form = reactive({ name: '', wsUrl: '', token: '', autoConnect: true })
+const form = reactive({
+  name: '', wsUrl: '', token: '', autoConnect: true,
+  llm: { type: '', baseUrl: '', model: '', apiKey: '', thinkingEnabled: null },
+})
 const testing = ref(false)
 const saving = ref(false)
 const deleting = ref(false)
@@ -37,6 +41,13 @@ function reset() {
     wsUrl: props.bot.wsUrl || '',
     token: props.bot.token || '',
     autoConnect: props.bot.autoConnect ?? true,
+    llm: {
+      type: props.bot.llm?.type || '',
+      baseUrl: props.bot.llm?.baseUrl || '',
+      model: props.bot.llm?.model || '',
+      apiKey: props.bot.llm?.apiKey || '',
+      thinkingEnabled: props.bot.llm?.thinkingEnabled ?? null,
+    },
   })
   testState.value = null
 }
@@ -44,7 +55,8 @@ function reset() {
 // real Bot switch should reset this editable draft, otherwise an incoming event
 // can silently wipe a partially edited WS URL or token.
 watch(() => props.bot.id, reset, { immediate: true })
-const valid = computed(() => form.name.trim() && /^wss?:\/\//i.test(form.wsUrl.trim()))
+const valid = computed(() => form.name.trim() && /^wss?:\/\//i.test(form.wsUrl.trim())
+  && (!form.llm.type || (/^https?:\/\//i.test(form.llm.baseUrl.trim()) && form.llm.model.trim())))
 
 async function test() {
   if (!valid.value || testing.value) return
@@ -114,6 +126,17 @@ async function remove() {
           <button class="button" :disabled="!valid || testing" @click="test"><LoaderCircle v-if="testing" class="spin" :size="15" /><PlugZap v-else :size="15" />{{ testing ? '正在验证…' : '验证连接' }}</button>
           <button class="button primary" :disabled="!valid || saving" @click="save"><LoaderCircle v-if="saving" class="spin" :size="15" /><Save v-else :size="15" />{{ saving ? '正在保存…' : '保存更改' }}</button>
         </footer>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-title"><h3><BrainCircuit :size="18" /> LLM 配置</h3><p>事件脚本可通过 <code>llm</code> 使用 Agent4j 2.3.5。</p></div>
+        <div class="settings-form-grid">
+          <label class="field-label"><span>接口类型</span><span class="field-control"><select v-model="form.llm.type"><option value="">不启用</option><option value="OpenAI">OpenAI Chat</option><option value="OpenAIResponse">OpenAI Responses</option><option value="Anthropic">Anthropic</option></select></span></label>
+          <label class="field-label"><span>模型名称</span><span class="field-control"><input v-model="form.llm.model" class="mono" placeholder="gpt-4.1-mini" /></span></label>
+          <label class="field-label full"><span>Base URL</span><span class="field-control"><input v-model="form.llm.baseUrl" class="mono" placeholder="https://api.openai.com" /></span><small>填写服务根地址，Agent4j 会根据接口类型追加对应路径。</small></label>
+          <label class="field-label full"><span>API Key</span><span class="field-control with-icon"><Shield :size="16" /><input v-model="form.llm.apiKey" :type="reveal ? 'text' : 'password'" class="mono" placeholder="未设置" /></span></label>
+          <label class="field-label"><span>思考模式</span><span class="field-control"><select v-model="form.llm.thinkingEnabled"><option :value="null">模型默认</option><option :value="true">启用</option><option :value="false">禁用</option></select></span></label>
+        </div>
       </div>
 
       <div class="settings-card danger-zone">

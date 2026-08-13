@@ -68,7 +68,8 @@ class BotScriptInitializationIntegrationTest {
                 null,
                 null,
                 null,
-                false
+                false,
+                null
         ));
         botId = bot.id();
         assertNull(scripts.selectById(botId), "Bot creation should not pre-create a script row");

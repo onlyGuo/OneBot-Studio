@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -33,6 +35,7 @@ class BotScriptRuntimeTest {
                 7L,
                 null,
                 liveEventBus,
+                null,
                 logs,
                 new ScriptResources(),
                 watchdog,
@@ -116,6 +119,52 @@ class BotScriptRuntimeTest {
                     && List.of(1, true, "ok").equals(map.get("nested"));
         }), () -> "emission=" + liveEventBus.last.get()
                 + ", logs=" + logs.read(7L, 0, 2_000).items());
+    }
+
+    @Test
+    void exposesHttpAndLlmFacadesWithoutExposingHostBridgeObjects() throws Exception {
+        ScriptActivationResult initial = runtime.activate("""
+                if (typeof http.request !== 'function' || typeof http.sse !== 'function') {
+                  throw new Error('http facade missing');
+                }
+                if (typeof llm.ask !== 'function' || typeof llm.createSession !== 'function') {
+                  throw new Error('llm facade missing');
+                }
+                if (typeof __httpBridge !== 'undefined' || typeof __llmBridge !== 'undefined') {
+                  throw new Error('host bridge leaked');
+                }
+                onEvent(() => console.info('facades-ok'));
+                """, 1).get(5, TimeUnit.SECONDS);
+        assertTrue(initial.success(), initial.error());
+
+        runtime.dispatch("{\"post_type\":\"notice\",\"notice_type\":\"test\"}");
+        assertTrue(awaitLog("facades-ok"));
+    }
+
+    @Test
+    void deliversSseEventsAsPlainJavaScriptObjects() throws Exception {
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/events", exchange -> {
+            byte[] body = "event: token\ndata: {\"text\":\"hello\"}\n\n".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/events";
+            ScriptActivationResult initial = runtime.activate("""
+                    onEvent(() => http.sse('%s', (event) =>
+                      console.info(event.event + '-' + event.data.text)));
+                    """.formatted(url), 1).get(5, TimeUnit.SECONDS);
+            assertTrue(initial.success(), initial.error());
+            runtime.dispatch("{\"post_type\":\"notice\",\"notice_type\":\"test\"}");
+            assertTrue(awaitLog("token-hello"));
+        } finally {
+            server.stop(0);
+        }
     }
 
     private boolean awaitLog(String fragment) throws InterruptedException {

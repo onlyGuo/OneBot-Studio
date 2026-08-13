@@ -44,13 +44,13 @@ OneBot 实现自身提供的 API 管理。
 
 脚本环境默认拒绝：
 
-- 文件、网络和其他 IO（OneBot 调用除外）；
+- 文件和其他直接 IO（网络仅能经 `http`/`llm` 桥接访问）；
 - 创建线程、进程或加载原生代码；
 - 读取环境变量；
 - `Java.type`、宿主类查找和任意 Java 反射；
 - 跨语言 Polyglot 访问和 `System.exit`。
 
-脚本只能使用页面声明的 JavaScript 标准能力、`console`、事件注册函数以及 `bot` API。
+脚本只能使用页面声明的 JavaScript 标准能力、`console`、事件注册函数以及受控的 `bot`、`http`、`llm` API。
 单个 OneBot action、脚本加载和事件处理都有超时。事件处理超时会强制销毁 Context，并用最后
 活动版本自动重建。为避免阻塞同一个 Bot 后续事件，不要执行无限循环或长时间 CPU 计算。
 
@@ -125,7 +125,41 @@ onMessage(async (event) => {
 });
 ```
 
-脚本没有计时器和外部网络 IO。不要创建永不结束的 Promise；事件总执行时间仍受服务端超时限制。
+脚本没有计时器或直接网络 IO；需要联网时使用受控的同步 `http`/`llm` API。不要创建永不结束的 Promise；事件总执行时间仍受服务端超时限制。
+
+## HTTP 与流式传输
+
+```js
+const response = http.get('https://example.com/api/status');
+console.log(response.status, response.body);
+
+http.sse('https://example.com/events', (event) => {
+  console.log(event.event, event.data);
+});
+
+// 非标准流：lines、json-lines/ndjson 或 raw
+http.stream({ url: 'https://example.com/stream', mode: 'json-lines' }, (event) => {
+  console.log(event.data);
+});
+```
+
+HTTP 调用在服务端执行，支持请求方法、Headers、文本/JSON Body 和超时。普通响应与单条流事件均有
+体积/数量上限；流式回调仍在当前 Bot 的脚本线程中同步执行，并受事件总超时约束（默认 5 分钟）。
+
+## Agent4j LLM
+
+Bot 属性页配置模型后可直接使用 Agent4j 2.3.5：
+
+```js
+const answer = llm.ask('用一句话概括这条消息：' + event.raw_message);
+const session = llm.createSession({ name: '群聊助手', description: '回答简洁、准确' });
+const first = llm.chat(session, '记住用户偏好简洁回答');
+const second = llm.chat(session, '现在介绍一下 OneBot');
+llm.closeSession(session);
+```
+
+支持 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages。为保持脚本沙箱边界，
+Agent4j 的文件、命令、计划和子 Agent 等内置宿主工具已关闭；脚本仅能使用配置好的模型问答与会话。
 
 ## 消息 API
 

@@ -66,6 +66,12 @@ export function query(params = {}) {
   return value ? `?${value}` : ''
 }
 
+export function messageImageUrl(source) {
+  const value = String(source || '')
+  if (!/^https?:\/\//i.test(value)) return value
+  return `/api/showImage?src=${encodeURIComponent(value)}`
+}
+
 export const api = {
   auth: {
     session: () => request('/api/auth/session'),

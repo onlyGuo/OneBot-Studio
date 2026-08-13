@@ -1,4 +1,6 @@
 <script setup>
+import { messageImageUrl } from '../lib/api'
+
 defineProps({ text: { type: String, default: '' }, segments: { type: Array, default: null } })
 
 function segmentText(segment) {
@@ -7,7 +9,7 @@ function segmentText(segment) {
 
 function segmentUrl(segment) {
   const value = segment?.data?.url || segment?.data?.file || segment?.url || ''
-  if (!String(value).startsWith('base64://')) return value
+  if (!String(value).startsWith('base64://')) return segment?.type === 'image' ? messageImageUrl(value) : value
   const name = String(segment?.data?.name || '').toLowerCase()
   const mime = segment?.type === 'image'
     ? name.endsWith('.png') ? 'image/png' : name.endsWith('.gif') ? 'image/gif' : name.endsWith('.webp') ? 'image/webp' : 'image/jpeg'

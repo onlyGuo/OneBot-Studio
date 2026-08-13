@@ -22,6 +22,7 @@
         <mybatis-spring-boot.version>4.0.1</mybatis-spring-boot.version>
         <smart-mybatis.version>3.0.1</smart-mybatis.version>
         <onebot4j.version>1.0.1</onebot4j.version>
+        <agent4j.version>2.3.5</agent4j.version>
         <graaljs.version>24.2.1</graaljs.version>
         <frontend-maven-plugin.version>1.15.4</frontend-maven-plugin.version>
         <frontend.skip>false</frontend.skip>
@@ -61,6 +62,11 @@
             <groupId>ink.icoding</groupId>
             <artifactId>onebot4j-sdk</artifactId>
             <version>${onebot4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>ink.icoding.llm</groupId>
+            <artifactId>agent4j</artifactId>
+            <version>${agent4j.version}</version>
         </dependency>
         <dependency>
             <groupId>org.graalvm.polyglot</groupId>

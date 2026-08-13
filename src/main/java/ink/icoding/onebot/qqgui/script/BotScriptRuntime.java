@@ -2,6 +2,7 @@ package ink.icoding.onebot.qqgui.script;
 
 import ink.icoding.onebot.qqgui.bot.BotRuntimeManager;
 import ink.icoding.onebot.qqgui.realtime.LiveEventBus;
+import ink.icoding.onebot.qqgui.persistence.mapper.BotConfigMapper;
 
 import java.time.Duration;
 import java.util.concurrent.BlockingDeque;
@@ -22,6 +23,7 @@ final class BotScriptRuntime implements AutoCloseable {
     private final long botId;
     private final BotRuntimeManager botRuntimeManager;
     private final LiveEventBus liveEventBus;
+    private final BotConfigMapper botConfigMapper;
     private final ScriptLogBuffer logs;
     private final ScriptResources resources;
     private final ScheduledExecutorService watchdog;
@@ -42,6 +44,7 @@ final class BotScriptRuntime implements AutoCloseable {
             long botId,
             BotRuntimeManager botRuntimeManager,
             LiveEventBus liveEventBus,
+            BotConfigMapper botConfigMapper,
             ScriptLogBuffer logs,
             ScriptResources resources,
             ScheduledExecutorService watchdog,
@@ -53,6 +56,7 @@ final class BotScriptRuntime implements AutoCloseable {
         this.botId = botId;
         this.botRuntimeManager = botRuntimeManager;
         this.liveEventBus = liveEventBus;
+        this.botConfigMapper = botConfigMapper;
         this.logs = logs;
         this.resources = resources;
         this.watchdog = watchdog;
@@ -231,7 +235,9 @@ final class BotScriptRuntime implements AutoCloseable {
     private ScriptJsContext createContext() {
         return ScriptJsContexts.create(
                 new BotScriptBridge(botId, botRuntimeManager, liveEventBus, logs, actionTimeout),
-                new ScriptConsoleBridge(botId, logs));
+                new ScriptConsoleBridge(botId, logs),
+                new ScriptHttpBridge(),
+                new ScriptLlmBridge(botId, botConfigMapper, eventTimeout));
     }
 
     private static String describe(Throwable error) {

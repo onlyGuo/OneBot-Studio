@@ -14,6 +14,14 @@ export function normalizeBot(bot = {}) {
     status: online ? 'online' : firstOf(bot, ['status'], 'offline'),
     lastMessageAt: firstOf(bot, ['lastMessageAt', 'last_message_at', 'lastMessageTime']),
     avatar: firstOf(bot, ['avatar', 'avatarUrl', 'avatar_url'], ''),
+    llm: {
+      type: firstOf(bot.llm || {}, ['type'], ''),
+      baseUrl: firstOf(bot.llm || {}, ['baseUrl', 'base_url'], ''),
+      model: firstOf(bot.llm || {}, ['model'], ''),
+      apiKey: firstOf(bot.llm || {}, ['apiKey', 'api_key'], ''),
+      thinkingEnabled: firstOf(bot.llm || {}, ['thinkingEnabled', 'thinking_enabled'], null),
+      configured: Boolean(firstOf(bot.llm || {}, ['configured'], false)),
+    },
   }
 }
 

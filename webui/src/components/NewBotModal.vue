@@ -1,18 +1,22 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
-import { Bot, CheckCircle2, Eye, EyeOff, LoaderCircle, PlugZap, RadioTower, Server, Shield } from 'lucide-vue-next'
+import { Bot, BrainCircuit, CheckCircle2, Eye, EyeOff, LoaderCircle, PlugZap, RadioTower, Server, Shield } from 'lucide-vue-next'
 import BaseModal from './BaseModal.vue'
 import { api } from '../lib/api'
 import { notify } from '../lib/state'
 
 const emit = defineEmits(['close', 'created'])
-const form = reactive({ name: '', wsUrl: 'ws://127.0.0.1:3001', token: '', autoConnect: true })
+const form = reactive({
+  name: '', wsUrl: 'ws://127.0.0.1:3001', token: '', autoConnect: true,
+  llm: { type: '', baseUrl: '', model: '', apiKey: '', thinkingEnabled: null },
+})
 const testing = ref(false)
 const saving = ref(false)
 const testState = ref(null)
 const error = ref('')
 const reveal = ref(false)
-const valid = computed(() => form.name.trim() && /^wss?:\/\//i.test(form.wsUrl.trim()))
+const valid = computed(() => form.name.trim() && /^wss?:\/\//i.test(form.wsUrl.trim())
+  && (!form.llm.type || (/^https?:\/\//i.test(form.llm.baseUrl.trim()) && form.llm.model.trim())))
 
 async function test() {
   if (!valid.value || testing.value) return
@@ -39,6 +43,7 @@ async function submit() {
       wsUrl: form.wsUrl.trim(),
       token: form.token,
       autoConnect: form.autoConnect,
+      llm: { ...form.llm, baseUrl: form.llm.baseUrl.trim(), model: form.llm.model.trim() },
     })
     notify('Bot 已创建', 'success')
     emit('created', bot)
@@ -74,6 +79,11 @@ async function submit() {
         <span><strong>创建后自动连接</strong><small>启动时也会尝试恢复连接</small></span>
         <input v-model="form.autoConnect" type="checkbox" /><i />
       </label>
+      <div class="form-divider"><BrainCircuit :size="15" /> LLM / Agent4j（可选）</div>
+      <label class="field-label"><span>接口类型</span><span class="field-control"><select v-model="form.llm.type"><option value="">不启用</option><option value="OpenAI">OpenAI Chat</option><option value="OpenAIResponse">OpenAI Responses</option><option value="Anthropic">Anthropic</option></select></span></label>
+      <label v-if="form.llm.type" class="field-label"><span>Base URL</span><span class="field-control"><input v-model="form.llm.baseUrl" class="mono" placeholder="https://api.openai.com" /></span></label>
+      <label v-if="form.llm.type" class="field-label"><span>模型名称</span><span class="field-control"><input v-model="form.llm.model" class="mono" placeholder="gpt-4.1-mini" /></span></label>
+      <label v-if="form.llm.type" class="field-label"><span>API Key</span><span class="field-control"><input v-model="form.llm.apiKey" type="password" class="mono" /></span></label>
       <div v-if="testState" class="inline-status" :class="testState.ok ? 'success' : 'error'">
         <CheckCircle2 v-if="testState.ok" :size="16" /><RadioTower v-else :size="16" />
         <span>{{ testState.message }}</span>

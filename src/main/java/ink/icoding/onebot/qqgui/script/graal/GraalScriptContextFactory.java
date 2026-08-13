@@ -3,6 +3,8 @@ package ink.icoding.onebot.qqgui.script.graal;
 import ink.icoding.onebot.qqgui.script.BotScriptBridge;
 import ink.icoding.onebot.qqgui.script.ScriptConsoleBridge;
 import ink.icoding.onebot.qqgui.script.ScriptJsContext;
+import ink.icoding.onebot.qqgui.script.ScriptHttpBridge;
+import ink.icoding.onebot.qqgui.script.ScriptLlmBridge;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.EnvironmentAccess;
 import org.graalvm.polyglot.HostAccess;
@@ -34,9 +36,12 @@ public final class GraalScriptContextFactory implements ScriptJsContext.Factory 
     }
 
     @Override
-    public ScriptJsContext create(BotScriptBridge botBridge, ScriptConsoleBridge consoleBridge) {
+    public ScriptJsContext create(BotScriptBridge botBridge, ScriptConsoleBridge consoleBridge,
+                                  ScriptHttpBridge httpBridge, ScriptLlmBridge llmBridge) {
         BotBridgeAdapter safeBotBridge = new BotBridgeAdapter(botBridge);
         ConsoleBridgeAdapter safeConsoleBridge = new ConsoleBridgeAdapter(consoleBridge);
+        HttpBridgeAdapter safeHttpBridge = new HttpBridgeAdapter(httpBridge);
+        LlmBridgeAdapter safeLlmBridge = new LlmBridgeAdapter(llmBridge);
         Context context;
         try {
             context = withIsolatedLoader(() -> Context.newBuilder("js")
@@ -59,7 +64,9 @@ public final class GraalScriptContextFactory implements ScriptJsContext.Factory 
         }
         context.getBindings("js").putMember("__botBridge", safeBotBridge);
         context.getBindings("js").putMember("__consoleBridge", safeConsoleBridge);
-        return new GraalContext(context);
+        context.getBindings("js").putMember("__httpBridge", safeHttpBridge);
+        context.getBindings("js").putMember("__llmBridge", safeLlmBridge);
+        return new GraalContext(context, llmBridge);
     }
 
     private static HostAccess hostAccess() {
@@ -70,6 +77,8 @@ public final class GraalScriptContextFactory implements ScriptJsContext.Factory 
                 .allowBigIntegerNumberAccess(true);
         allowDeclaredPublicMethods(builder, BotBridgeAdapter.class);
         allowDeclaredPublicMethods(builder, ConsoleBridgeAdapter.class);
+        allowDeclaredPublicMethods(builder, HttpBridgeAdapter.class);
+        allowDeclaredPublicMethods(builder, LlmBridgeAdapter.class);
         return builder.build();
     }
 
@@ -241,11 +250,52 @@ public final class GraalScriptContextFactory implements ScriptJsContext.Factory 
         }
     }
 
+    public static final class HttpBridgeAdapter {
+        private final ScriptHttpBridge delegate;
+        HttpBridgeAdapter(ScriptHttpBridge delegate) { this.delegate = delegate; }
+        public Object request(Object options) { return delegate.request(fromGuest(options)); }
+        public Object stream(Object options, Value callback) {
+            if (callback == null || !callback.canExecute()) throw new IllegalArgumentException("stream callback must be a function");
+            return delegate.stream(fromGuest(options), event -> callback.executeVoid(toGuestValue(event)));
+        }
+    }
+
+    private static Object toGuestValue(Object value) {
+        if (value == null || value instanceof String || value instanceof Boolean || value instanceof Number) return value;
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            for (var entry : map.entrySet()) result.put(String.valueOf(entry.getKey()), toGuestValue(entry.getValue()));
+            return org.graalvm.polyglot.proxy.ProxyObject.fromMap(result);
+        }
+        if (value instanceof Collection<?> collection) {
+            return org.graalvm.polyglot.proxy.ProxyArray.fromList(collection.stream().map(GraalScriptContextFactory::toGuestValue).toList());
+        }
+        if (value.getClass().isArray()) {
+            List<Object> result = new ArrayList<>();
+            for (int index = 0; index < Array.getLength(value); index++) result.add(toGuestValue(Array.get(value, index)));
+            return org.graalvm.polyglot.proxy.ProxyArray.fromList(result);
+        }
+        return String.valueOf(value);
+    }
+
+
+    public static final class LlmBridgeAdapter {
+        private final ScriptLlmBridge delegate;
+        LlmBridgeAdapter(ScriptLlmBridge delegate) { this.delegate = delegate; }
+        public Object config() { return delegate.config(); }
+        public String ask(String prompt) { return delegate.ask(prompt); }
+        public String createSession(Object options) { return delegate.createSession(fromGuest(options)); }
+        public String chat(String sessionId, String prompt) { return delegate.chat(sessionId, prompt); }
+        public boolean closeSession(String sessionId) { return delegate.closeSession(sessionId); }
+    }
+
     private static final class GraalContext implements ScriptJsContext {
         private final Context delegate;
+        private final ScriptLlmBridge llmBridge;
 
-        GraalContext(Context delegate) {
+        GraalContext(Context delegate, ScriptLlmBridge llmBridge) {
             this.delegate = delegate;
+            this.llmBridge = llmBridge;
         }
 
         @Override
@@ -274,7 +324,11 @@ public final class GraalScriptContextFactory implements ScriptJsContext.Factory 
 
         @Override
         public void close(boolean cancelIfExecuting) {
-            delegate.close(cancelIfExecuting);
+            try {
+                delegate.close(cancelIfExecuting);
+            } finally {
+                llmBridge.close();
+            }
         }
     }
 

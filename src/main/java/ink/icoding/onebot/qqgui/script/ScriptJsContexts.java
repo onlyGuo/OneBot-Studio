@@ -20,8 +20,9 @@ final class ScriptJsContexts {
     private ScriptJsContexts() {
     }
 
-    static ScriptJsContext create(BotScriptBridge botBridge, ScriptConsoleBridge consoleBridge) {
-        return FACTORY.create(botBridge, consoleBridge);
+    static ScriptJsContext create(BotScriptBridge botBridge, ScriptConsoleBridge consoleBridge,
+                                  ScriptHttpBridge httpBridge, ScriptLlmBridge llmBridge) {
+        return FACTORY.create(botBridge, consoleBridge, httpBridge, llmBridge);
     }
 
     private static ScriptJsContext.Factory loadFactory() {
