@@ -1,0 +1,32 @@
+
+spring:
+  application:
+    name: OneBot-Studio
+  datasource:
+    url: jdbc:h2:file:${ONEBOT_DATA_DIR:./data}/onebot;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  mybatis:
+    smart:
+      enabled: true
+      auto-sync-db: true
+      naming-convention: underline_lower
+      dialect-driver-class-name: org.h2.Driver
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+
+server:
+  error:
+    include-message: always
+  servlet:
+    session:
+      cookie:
+        same-site: strict
+  port: 8081
+
+logging:
+  level:
+    ink.icoding.onebot.qqgui: INFO
